@@ -1,0 +1,29 @@
+{
+  "name": "crypto-payments",
+  "version": "0.1.0",
+  "description": "Composable NestJS services for handling BNB deposits: HD wallet derivation, blockchain scanning, and automatic cold-wallet sweeps.",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "lint": "eslint \"src/**/*.ts\" --max-warnings=0"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^10.0.0",
+    "@nestjs/config": "^3.0.0",
+    "@nestjs/schedule": "^4.0.0",
+    "@nestjs/core": "^10.0.0",
+    "@prisma/client": "^5.0.0",
+    "ethers": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.16",
+    "eslint": "^8.56.0",
+    "typescript": "^5.3.3"
+  },
+  "files": [
+    "dist"
+  ]
+}
