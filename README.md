@@ -10,7 +10,7 @@ Reusable NestJS services that power a production-ready crypto deposit flow:
 
 ## Features
 
-1. **ChainWalletService** – wraps an HD wallet, derives deposit addresses, and exposes helpers for hot/cold wallet split logic.
+1. **ChainWalletService** – wraps an HD wallet, derives deposit addresses, and manages the RPC provider plus hot/cold treasury config.
 2. **DepositScannerService** – cron-friendly worker that scans BSC blocks, matches deposits to derived addresses, and creates wallet ledger entries.
 3. **DepositSweeperService** – sweeps per-user deposit wallets to a cold wallet, either on a schedule or manually.
 4. **CryptoPaymentsModule** – NestJS module that wires the services together while allowing you to bring your own Prisma + pricing services.

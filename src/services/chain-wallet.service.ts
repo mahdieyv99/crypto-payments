@@ -25,12 +25,6 @@ export class ChainWalletService {
     return new ethers.JsonRpcProvider(rpcUrl, Number.isFinite(chainId) ? chainId : 56);
   }
 
-  getDepositSplitHotPercent(): number {
-    const configured = Number(this.config.get<string>('DEPOSIT_SPLIT_HOT_PERCENT', '0'));
-    if (!Number.isFinite(configured)) return 0;
-    return Math.min(Math.max(configured, 0), 100);
-  }
-
   deriveDepositWallet(index: number): { address: string; derivationIndex: number } {
     const signer = this.getDepositSigner(index);
     return {
@@ -49,14 +43,4 @@ export class ChainWalletService {
     return provider ? wallet.connect(provider) : wallet;
   }
 
-  getSplitAmounts(amountBnb: string): { hotAmountBnb: string; coldAmountBnb: string } {
-    const amount = ethers.parseEther(amountBnb);
-    const hotPercent = BigInt(this.getDepositSplitHotPercent());
-    const hot = (amount * hotPercent) / 100n;
-    const cold = amount - hot;
-    return {
-      hotAmountBnb: ethers.formatEther(hot),
-      coldAmountBnb: ethers.formatEther(cold),
-    };
-  }
 }

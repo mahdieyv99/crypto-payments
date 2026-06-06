@@ -7,6 +7,7 @@ import { ethers } from 'ethers';
 import { CryptoPriceService } from '../interfaces';
 import { CRYPTO_PRICE, CRYPTO_PRISMA } from '../tokens';
 import { ChainWalletService } from './chain-wallet.service';
+import { DepositSweeperService } from './deposit-sweeper.service';
 
 const SCANNER_KEY = 'bsc-native-bnb-deposits';
 
@@ -19,6 +20,7 @@ export class DepositScannerService {
     private readonly config: ConfigService,
     @Inject(CRYPTO_PRICE) private readonly price: CryptoPriceService,
     private readonly chainWallet: ChainWalletService,
+    private readonly depositSweeper: DepositSweeperService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -40,7 +42,11 @@ export class DepositScannerService {
     }
   }
 
-  async scanOnce(options?: { minBlock?: number }) {
+  async scanOnce(options?: {
+    minBlock?: number;
+    maxBlocks?: number;
+    tail?: boolean;
+  }) {
     const provider = this.chainWallet.getProvider();
     const confirmations = this.getConfirmations();
     const latest = await provider.getBlockNumber();
@@ -49,10 +55,18 @@ export class DepositScannerService {
       return { blocksScanned: 0, depositsCreated: 0, lastScannedBlock: 0 };
     }
 
-    const forcedMinBlock =
+    const maxBlocksPerChunk = this.getMaxBlocksPerRun();
+    const useTailWindow = options?.tail === true;
+    let forcedMinBlock =
       options?.minBlock != null
         ? Math.max(Math.min(Math.floor(options.minBlock), confirmedHead), 0)
         : null;
+    if (useTailWindow) {
+      const tailFloor = Math.max(confirmedHead - maxBlocksPerChunk + 1, 1);
+      forcedMinBlock = forcedMinBlock != null
+        ? Math.max(forcedMinBlock, tailFloor)
+        : tailFloor;
+    }
 
     const manualStartBlock = this.getManualStartBlock();
     const lookback = this.getInitialLookbackBlocks();
@@ -75,7 +89,7 @@ export class DepositScannerService {
     }
 
     let fromBlock = state.lastScannedBlock + 1;
-    if (forcedMinBlock != null && forcedMinBlock < fromBlock) {
+    if (forcedMinBlock != null) {
       fromBlock = Math.max(forcedMinBlock, 1);
     }
     if (fromBlock > confirmedHead) {
@@ -86,8 +100,12 @@ export class DepositScannerService {
       };
     }
 
-    const maxBlocksPerChunk = this.getMaxBlocksPerRun();
-    const manualCap = this.getManualMaxBlocks();
+    const manualCap =
+      useTailWindow
+        ? maxBlocksPerChunk
+        : options?.maxBlocks != null && Number.isFinite(options.maxBlocks)
+        ? Math.max(Math.floor(options.maxBlocks), 1)
+        : this.getManualMaxBlocks();
     const shouldLoop = forcedMinBlock != null;
     let depositsCreated = 0;
     let totalBlocksScanned = 0;
@@ -179,7 +197,6 @@ export class DepositScannerService {
     toAddress: string;
   }): Promise<boolean> {
     const amountBnb = ethers.formatEther(params.amountWei);
-    const split = this.chainWallet.getSplitAmounts(amountBnb);
     const usdSnapshot = this.price.bnbToUsd(amountBnb);
 
     try {
@@ -198,9 +215,6 @@ export class DepositScannerService {
               blockNumber: params.blockNumber,
               fromAddress: params.fromAddress,
               toAddress: params.toAddress,
-              split,
-              hotWalletAddress: this.chainWallet.getHotWalletAddress(),
-              coldWalletAddress: this.chainWallet.getColdWalletAddress(),
             },
           },
         });
@@ -209,6 +223,14 @@ export class DepositScannerService {
           data: { balanceBnb: { increment: new Prisma.Decimal(amountBnb) } },
         });
       });
+      try {
+        await this.depositSweeper.sweepUserWallet(params.userId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Auto-sweep after deposit failed for user ${params.userId}: ${message}`,
+        );
+      }
       return true;
     } catch (error) {
       if (
@@ -259,8 +281,8 @@ export class DepositScannerService {
   }
 
   private getMaxBlocksPerRun(): number {
-    const value = Number(this.config.get<string>('DEPOSIT_SCAN_MAX_BLOCKS', '100'));
-    return Number.isFinite(value) ? Math.min(Math.max(value, 1), 500) : 100;
+    const value = Number(this.config.get<string>('DEPOSIT_SCAN_MAX_BLOCKS', '300'));
+    return Number.isFinite(value) ? Math.min(Math.max(value, 1), 2000) : 300;
   }
 
   private getManualMaxBlocks(): number {
